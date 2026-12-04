@@ -1,6 +1,32 @@
-# devflow MVP 設計書
+# devflow 設計書
 
-> この文書はMVP期の設計記録です。現行の動作は実装と関連テストを基準とし、READMEは現在の利用者向け入口、初回利用は[Getting Started](getting-started.md)を参照してください。特にここにある`.devflow/state.json`や`instruction`の記述は現行仕様ではありません。
+## 現在の設計原則
+
+devflowは、開発者の設計思想を工程として表現し、目的、入力、成果物、変更許可範囲、完了条件、検証、承認、状態遷移を明確にします。具体的な手順、調査方法、提案内容は、工程の目的と許可範囲、受入条件の中で実行主体が選びます。
+
+| 責務 | 実装と役割 |
+| --- | --- |
+| 工程管理 | CoreはFlowとAttemptを管理します。WorkPackageを発行し、ExecutionReport、Artifact Evidence、Required Check、明示承認を記録・照合します。Completion Contextに完了可否を投影し、`devflow done` がCompletion Gateを評価して工程を遷移させます。 |
+| 実行管理 | Runnerは指定されたExecutorを呼び、出力をCoreに記録します。Orchestratorは現在の束縛を読み直し、実行・停止・再開と上限を管理します。Project Controlはプロジェクトの排他と束縛を確認してCore CLIを呼びます。 |
+| 具体的な実行方式 | Codex Adapter、DockerProject、Broker、Worker、隔離Codexが、プロセス起動、入力・提案の受渡し、限定適用、実行環境の検査を担当します。 |
+
+この分類は設計上の責務を表します。現行の実行管理にも技術固有の依存があります。Runnerの `--attempt-resume` はCodex Adapterの終了コードを停止診断に変換します。OrchestratorのCLIはDockerのVolume、Image、suiteを扱い、Project Controlは現行Workerのプロジェクトとロックを前提にします。CoreはCodexとDockerに依存せず、通常のRunnerは契約に適合する外部実行ファイルを利用できます。
+
+### 共通契約と実行環境の保証
+
+- State v9、WorkPackage v3、ExecutionReport v1、Completion Context、Artifact Evidence、Required Check、明示承認、Completion Gateを共通契約として維持します。RunnerはWorkPackageを標準入力で渡し、Executorが標準出力に返したExecutionReportをCoreへ記録します。CoreはRun・Step・Attempt・ダイジェストの束縛と完了条件を確認します。
+- 書込み先、マウント、ネットワーク、外部副作用の再実行可否は実行方式が管理します。Phase 4-Aでは、隔離Codexに固定入力を渡し、Codexは置換候補の内容を選びます。Workerが既存の許可済みファイル1件に適用し、固定CheckとEvidenceを揃えます。複数ファイルや任意パスの選択、外部サービスへの任意の変更は実証範囲外です。
+- Phase 4-Aの明示承認は、使い捨て作業領域への適用と内部検証の後、工程完了の前に行います。適用前の人間承認と本番領域への昇格は、それぞれ別の工程契約・運用が必要です。Phase 4-Bでは、外部のOCI／HTTP受入証拠も人間が確認してから、CoreのEvidence setに対し明示承認を記録しました。
+
+### 実行方式の交換
+
+CodexとDockerは実証した実行方式です。AI、通常のプログラム、隔離技術、実行環境を交換する際は、共通契約と用途に必要な隔離、書込み制限、再開時の整合性を維持し、交換先で検証します。通常Executorの経路とCodex／Dockerの経路を動作確認しています。別の隔離技術やCodex以外のAIでPhase 4-Aと同等の保証を得るには、各技術での検証が必要です。技術固有の処理は局所化し、共通化は具体的な利用上の必要性に基づいて検討します。
+
+現行の実行構成、手順、実証範囲は運用手順を参照してください。 [Codex／Docker実行手順](execution-runtime.md)
+
+## MVP期の設計記録
+
+以下の節はMVP期の設計を記録しています。現行の状態配置とCLIは実装、テスト、READMEを参照してください。 [README](../README.md)・[Getting Started](getting-started.md)
 
 ## 概要
 

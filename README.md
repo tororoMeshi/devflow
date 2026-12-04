@@ -1,8 +1,8 @@
 # devflow
 
-devflowは、AI支援開発の工程契約、現在地、Gateを管理するCLIです。AIを実行するツールそのものではありません。調査、設計、実装、レビューは人間、AI、または外部Executorが行います。**固定はdevflow、流動は人間・AI・外部Executor。**
+devflowは、開発者が定義した工程の目的、入力、成果物、許可範囲、受入条件をもとに、状態と実行を管理します。調査、設計、実装、レビューの具体的な方法は、工程契約の範囲で作業を担当する人間やExecutorが選びます。
 
-CoreはFlow、State、Attempt、Gate、Artifact Evidence、CheckResult、Approval、lifecycle transitionを管理します。Automation Runtime（`devflow-runner`）は、その契約を使って外部Executorを一回実行し、結果を記録するための補助です。初めて使う場合は、Automation Runtimeを使わずCoreから始めてください。
+CoreはFlow、State、Attempt、Completion Gate、Artifact Evidence、CheckResult、明示承認、工程遷移を管理します。`devflow-runner` は工程契約に基づいて外部Executorを実行し、結果を記録します。Phase 4-Aでは、単一ホスト上での実行管理と同一Attemptの再開をCodexとDockerを使って実証しました。初めて使う場合は [Getting Started](docs/getting-started.md) からCoreを試せます。
 
 ## Build
 
@@ -207,18 +207,22 @@ Completion ContextはExecutorの成功を単独で判断する結果ではあり
 
 ## 再実行と部分適用
 
-Runtimeは同一Attemptへの再実行を前提に、保存済みの事実を壊さず処理します。
+Runnerは同一AttemptでCoreへの記録を再試行できます。Executorが再度起動する場合があるため、書込みや外部副作用の再実行は選択した実行方式で管理してください。Phase 4-Aの `--attempt-resume` は専用Adapterの再開診断をRunnerに伝えます。 [Codex／Docker実行手順](docs/execution-runtime.md)
 
 - Reportは同一内容へ収束します。
 - Artifact Evidenceは同一記録へ収束します。
 - 記録済みCheckはAdapterを再実行しません。
-- 停止後は未記録の処理から継続します。
+- 記録処理は既に確定した記録を照合し、未記録の処理を続行します。
 - 保存済み記録をrollbackしません。
 - current/activeではないstale AttemptはCoreが拒否します。
 
 ## 人間判断境界
 
-Automation Runtimeは作業を実行・記録しますが、判断や進行を自動化しません。Approval判断、`approve`、`done`、次Attemptの作成、次Stepへの遷移、retry判断は実行しません。Completion Contextを返して停止し、その後の判断は人間または外部の運用に委ねます。
+Runnerの処理は実行、記録、Completion Contextの取得までです。承認は人間が判断します。Orchestratorを使う場合も、承認が必要な工程では明示承認を待ち、Completion Gateを確認して `devflow done` で工程を進めます。
+
+## Codex／Dockerでの実行
+
+単一ソースファイルの変更と、Markdown成果物を生成して次工程に渡す実行方式を収録しています。Go 1.26以上、Python 3、Linux上でLinuxコンテナを実行できるDockerが模擬回帰に必要です。Node.jsでCodex固定起動入口の構文を検査できます。Workerのビルド、実行・停止・承認・再開の手順は実行手順に、責務と保証は設計書に記載しています。 [Codex／Docker実行手順](docs/execution-runtime.md)・[設計書](docs/design.md#現在の設計原則)
 
 ## Files
 
@@ -232,7 +236,7 @@ ExecutionReportは`.devflow/runs/<flow-run-id>/execution-reports/<attempt-id>.js
 
 現在のCore commandsは`init`、`list`、`start`、`status`、`prompt`、`context`、`completion-context`、`work-package`、`approve`、`artifact record`、`check request`、`check record`、`execution-report record`、`done`、`back`、`skip`、`finish`です。Automation Runtimeは`devflow-runner execute`を提供します。
 
-次は対象外です。
+次はCoreとRunnerの対象外です。Codex呼出し、工程の連続実行、再試行上限は収録したOrchestratorが扱います。
 
 - AI API呼出し
 - MCP

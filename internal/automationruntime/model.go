@@ -13,6 +13,8 @@ const (
 	MaxCheckRequestBytes           = 256 * 1024
 	MaxCheckAdapterStdoutBytes     = 256 * 1024
 	MaxCheckAdapterStderrTailBytes = 64 * 1024
+	ResumeUncertainExitCode        = 80
+	ResumeConflictExitCode         = 81
 )
 
 type Config struct {
@@ -30,6 +32,7 @@ type Config struct {
 	CheckTimeout        time.Duration
 	CheckTerminateGrace time.Duration
 	CompletionContext   bool
+	AttemptResume       bool
 }
 
 type ErrorInfo struct {

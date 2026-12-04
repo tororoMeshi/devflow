@@ -4,6 +4,8 @@ go 1.26
 
 require cuelang.org/go v0.17.0
 
+require golang.org/x/sys v0.46.0
+
 require (
 	github.com/cockroachdb/apd/v3 v3.2.3 // indirect
 	github.com/emicklei/proto v1.14.3 // indirect
