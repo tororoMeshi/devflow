@@ -14,7 +14,7 @@ import (
 )
 
 const usage = `Usage:
-  devflow-runner execute [--project-root <path>] [--devflow <executable>] --step <step-id> --attempt <attempt-id> [--timeout <duration>] [--terminate-grace <duration>] [--record-artifacts] [--check-adapter <executable>] [--check-adapter-arg <argument>]... [--check-timeout <duration>] [--check-terminate-grace <duration>] [--completion-context] -- <executor> [executor-args...]
+  devflow-runner execute [--project-root <path>] [--devflow <executable>] --step <step-id> --attempt <attempt-id> [--timeout <duration>] [--terminate-grace <duration>] [--record-artifacts] [--check-adapter <executable>] [--check-adapter-arg <argument>]... [--check-timeout <duration>] [--check-terminate-grace <duration>] [--completion-context] [--attempt-resume] -- <executor> [executor-args...]
 `
 
 func main() {
@@ -72,12 +72,15 @@ func parseArgs(args []string) (automationruntime.Config, bool) {
 			(values[option] && option != "--check-adapter-arg") {
 			return cfg, false
 		}
-		if option == "--record-artifacts" || option == "--completion-context" {
+		if option == "--record-artifacts" || option == "--completion-context" || option == "--attempt-resume" {
 			values[option] = true
-			if option == "--record-artifacts" {
+			switch option {
+			case "--record-artifacts":
 				cfg.RecordArtifacts = true
-			} else {
+			case "--completion-context":
 				cfg.CompletionContext = true
+			case "--attempt-resume":
+				cfg.AttemptResume = true
 			}
 			i++
 			continue
@@ -148,6 +151,9 @@ func parseArgs(args []string) (automationruntime.Config, bool) {
 		return cfg, false
 	}
 	if cfg.CompletionContext && (cfg.CheckAdapter == "" || !cfg.RecordArtifacts) {
+		return cfg, false
+	}
+	if cfg.AttemptResume && !cfg.CompletionContext {
 		return cfg, false
 	}
 	return cfg, true

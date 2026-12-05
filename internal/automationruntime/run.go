@@ -195,6 +195,14 @@ func runWithFileOps(
 		return fail(result, "executor_process", "start_failed", 4)
 	}
 	if executor.waitErr != nil {
+		if cfg.AttemptResume && executor.exitCode != nil {
+			switch *executor.exitCode {
+			case ResumeUncertainExitCode:
+				return fail(result, "attempt_resume", "codex_dispatch_uncertain", 4)
+			case ResumeConflictExitCode:
+				return fail(result, "attempt_resume", "attempt_resume_conflict", 4)
+			}
+		}
 		code := "nonzero_exit"
 		if executor.signaled {
 			code = "signaled"
