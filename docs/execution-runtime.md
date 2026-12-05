@@ -16,11 +16,11 @@ Project Controlは排他制御のもとでCoreの現在地とCompletion Context�
 
 Workerはネットワークなし、UID:GID `1001:1001`、読み取り専用ルートFS、Capability削除、`no-new-privileges` で起動し、プロジェクトのVolumeサブパスとIPC用tmpfsで作業します。Phase 4-AのAdapterは許可ファイル、元のダイジェスト、提案、適用記録を照合して局所的に変更します。CoreはEvidence・Check・承認と遷移を管理し、ファイルへのアクセスはWorker、Adapter、Dockerの実行設定が制御します。
 
-実Codexは固定Node.js入口から起動し、許可された入力と指示を受け取り、提案を返します。作業VolumeとDockerソケットへのアクセスはありません。Codexコンテナはユーザー `node`、bridgeネットワーク、読み取り専用ルートFS、Capability削除、`no-new-privileges` で起動します。専用認証Volumeを `/home/node/.codex` に読み書き可能・`volume-nocopy` でマウントし、一時ディレクトリをtmpfsに分離します。Dockerのログドライバーは `none` を使い、認証トークンを環境変数で渡さず、監査には束縛・操作・結果を記録します。
+Phase 4-Aの実Codex経路では、固定Node.js入口から起動し、許可された入力と指示を受け取り、提案を返します。作業VolumeとDockerソケットへのアクセスはありません。Codexコンテナはユーザー `node`、bridgeネットワーク、読み取り専用ルートFS、Capability削除、`no-new-privileges` で起動します。専用認証Volumeを `/home/node/.codex` に読み書き可能・`volume-nocopy` でマウントし、一時ディレクトリをtmpfsに分離します。Dockerのログドライバーは `none` を使い、認証トークンを環境変数で渡さず、監査には束縛・操作・結果を記録します。これらを他のsuiteの保証とみなさないでください。
 
 ## 環境とビルド
 
-リポジトリのルートで実行してください。CoreとRunnerのビルド・試験にはGo 1.26以上と、race検査用のCコンパイラーが必要です。Docker経路の検証にはLinuxホスト、Python 3、Linuxコンテナと `volume-subpath` を利用できるDocker EngineおよびCLI、Node.js（構文検査用）が必要です。Docker接続先は同じホストの信頼できるdaemonを使い、クライアントのOSユーザーとDocker contextを揃えます。初回のビルドではGo依存モジュールと公式 `golang:1.26` イメージを取得できる環境が必要です。既に取得済みのWorkerと依存モジュールを使えば模擬実行と障害回帰をオフラインで実施できます。
+リポジトリのルートで実行してください。CoreとRunnerのビルド・試験にはGo 1.26以上と、race検査用のCコンパイラーが必要です。Docker経路の検証にはLinuxホスト、Python 3.9以上（実装で使う `PurePath.is_relative_to` に基づく最低要件）、Linuxコンテナと `volume-subpath` を利用できるDocker EngineおよびCLI、Node.js（構文検査用）が必要です。検証済みのPythonは3.12.3です。Docker接続先は同じホストの信頼できるdaemonを使い、クライアントのOSユーザーとDocker contextを揃えます。初回のビルドではGo依存モジュールと公式 `golang:1.26` イメージを取得できる環境が必要です。既に取得済みのWorkerと依存モジュールを使えば模擬実行と障害回帰をオフラインで実施できます。
 
 ```sh
 go build ./...
@@ -35,6 +35,8 @@ docker build --pull=false -f runtime/work/phase3b/Dockerfile -t "$worker" .
 `go build ./...` はコンパイルの検査です。CoreやRunnerのCLIを手元に出力する例はREADMEにあります。WorkerにはCore、Runner、Codex Adapterと検証用の固定Check・fixtureが入ります。Phase 4-AのWorkerには `devflow.phase4a.worker=source-edit` ラベルが必要です。 [README](../README.md#build)
 
 ## 模擬実行と回帰
+
+CLIの `--suite` の既定値は `phase3` です。Phase 2・3の直接CLI実行では `--real-codex` を省略しても、必要なイメージ・認証などの資源が揃っていれば実Codexが起動し得ます。このフラグはPhase 4-Aの `run` 専用で、Phase 4-Aでは省略時が模擬実行、指定時が実Codex実行です。Phase 2・3の模擬回帰は直接CLIとは異なる経路で、`FixtureBackend` が模擬Executorを注入します。実通信を伴わない検証には以下の確認済み模擬試験入口、または後述のPhase 4-A模擬実行手順を使ってください。
 
 新規の出力先を用意し、同じWorkerで順に実行します。テストは固有名の使い捨てVolumeを使い、実Codexも認証Volumeも使いません。障害回帰の一部はGoのoverlayで試験専用Workerを作り、適用途中の停止を再現します。ホストにGoモジュールを取得済みであることが必要です。スクリプトは検証が終わったテスト用Volumeを片付けます。失敗時は出力先の監査記録と付随する資源を確認してください。
 
@@ -99,9 +101,13 @@ orchestrator run
 
 Phase 4-Aは単一ホスト・単一Writerを前提にします。ホストのプロジェクトロック、Worker内のロック、Dockerの接続検査を使います。実行中は別経路で作業Volumeや状態を変更しないでください。ホストやdaemonをまたぐ排他、特権ホストからの変更防止、複数Writerからの復旧は保証範囲外です。
 
+共有Docker daemonでは、排他検査のコンテナ列挙と `inspect` の間に別コンテナが削除されると検査が失敗する可能性があります。排他を確認できない場合は安全側に停止します。統合時の並行試験では `inspect` の失敗が観測され、同じ時間帯に別試験コンテナの削除が記録されました。その後、直列実行した別Runは成功しましたが、初回の具体的な失敗対象ID、初回Runの復旧、競合原因の解消は確認されていません。停止時は監査とコンテナ・Volumeの状態を確認し、状態を確認しない自動再試行や排他検査の緩和は行わないでください。
+
 ## 実Codexによる実行の前提
 
-実Codexを使う場合は `orchestrator run --real-codex --auth-volume devflow-phase4a-s6-auth` を使い、実行の再開にも同じ引数を指定します。Phase 4-Aで固定したCodex CLI 0.170.0のイメージは別途必要です。Orchestratorは実行前に `PHASE4A_CODEX_IMAGE` で指定したイメージID、専用認証Volume名とラベル `devflow.phase4a.auth=s6`、他コンテナとの排他を検査します。利用者が固定イメージを調達し、専用Volumeに有効な認証を事前に用意する必要があります。サービス接続と有効な利用枠も必要です。認証Volumeの内容、固定Codexイメージの実体、実験時の設定や証拠はリポジトリ外の資源です。
+Phase 4-Aで実Codexを使う場合は `orchestrator run --real-codex --auth-volume devflow-phase4a-s6-auth` を使い、実行の再開にも同じ引数を指定します。Orchestratorは実行前に `PHASE4A_CODEX_IMAGE` に固定されたイメージID、専用認証Volume名とラベル `devflow.phase4a.auth=s6`、他コンテナとの排他を検査します。利用者は同一イメージと、有効な認証を入れた専用Volumeを別途用意する必要があります。サービス接続と有効な利用枠も必要です。
+
+このリポジトリには同一イメージの構築レシピ、配布アーカイブ、確認済みの公開取得先がありません。Codex CLI 0.170.0を導入しただけでは固定イメージIDを満たすとは限りません。Workerの構築、模擬実行、障害回帰試験は固定Codexイメージなしで利用できます。認証Volumeの内容、固定Codexイメージの実体、実験時の設定や証拠はリポジトリ外の資源です。
 
 ## 保証と実証範囲
 
